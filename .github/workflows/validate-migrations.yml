@@ -1,0 +1,107 @@
+name: Validate Migrations
+
+on:
+  pull_request:
+    paths:
+      - 'migrations/**/*.sql'
+  push:
+    paths:
+      - 'migrations/**/*.sql'
+
+jobs:
+  validate:
+    name: Validate Migration Files
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Get full history to compare
+
+      - name: Check migration file naming
+        run: |
+          echo "Validating migration file names..."
+
+          # Get all migration files
+          MIGRATION_FILES=$(find migrations -name "*.sql" -type f)
+
+          ERRORS=0
+          for FILE in $MIGRATION_FILES; do
+            BASENAME=$(basename "$FILE")
+
+            # Skip init and example files
+            if [[ "$BASENAME" == "00000000_0000_"* ]] || [[ "$BASENAME" == "example_"* ]]; then
+              continue
+            fi
+
+            # Check naming pattern: YYYYMMDD_HHMM_description.sql
+            if ! [[ "$BASENAME" =~ ^[0-9]{8}_[0-9]{4}_[a-z0-9_]+\.sql$ ]]; then
+              echo "❌ Invalid file name: $BASENAME"
+              echo "   Expected format: YYYYMMDD_HHMM_description.sql"
+              ERRORS=$((ERRORS + 1))
+            else
+              echo "✓ Valid: $BASENAME"
+            fi
+          done
+
+          if [ $ERRORS -gt 0 ]; then
+            echo ""
+            echo "❌ Found $ERRORS invalid migration file names"
+            exit 1
+          fi
+
+          echo ""
+          echo "✓ All migration file names are valid"
+
+      - name: Check for SQL syntax issues
+        run: |
+          echo "Checking for common SQL issues..."
+
+          MIGRATION_FILES=$(find migrations -name "*.sql" -type f | grep -v "example_")
+
+          WARNINGS=0
+          for FILE in $MIGRATION_FILES; do
+            echo "Checking: $(basename "$FILE")"
+
+            # Check for INSERT without IGNORE
+            if grep -q "INSERT INTO.*llx_migrations" "$FILE"; then
+              if ! grep -q "INSERT IGNORE INTO.*llx_migrations" "$FILE"; then
+                echo "⚠️  Warning: $FILE uses INSERT without IGNORE for migrations table"
+                WARNINGS=$((WARNINGS + 1))
+              fi
+            fi
+
+            # Check for CREATE TABLE without IF NOT EXISTS
+            if grep -q "CREATE TABLE" "$FILE" | grep -v "IF NOT EXISTS"; then
+              COUNT=$(grep "CREATE TABLE" "$FILE" | grep -v "IF NOT EXISTS" | wc -l)
+              if [ "$COUNT" -gt 0 ]; then
+                echo "⚠️  Warning: $FILE has CREATE TABLE without IF NOT EXISTS"
+                WARNINGS=$((WARNINGS + 1))
+              fi
+            fi
+
+            # Check for ALTER TABLE without proper checks
+            if grep -q "ALTER TABLE" "$FILE" | grep -v "IF EXISTS" | grep -v "ADD COLUMN IF NOT EXISTS"; then
+              echo "ℹ️  Info: $FILE has ALTER TABLE - ensure idempotency"
+            fi
+          done
+
+          if [ $WARNINGS -gt 0 ]; then
+            echo ""
+            echo "⚠️  Found $WARNINGS warnings (non-blocking)"
+          fi
+
+          echo ""
+          echo "✓ SQL syntax check complete"
+
+      - name: Summary
+        if: always()
+        run: |
+          echo ""
+          echo "Migration Validation Summary"
+          echo "============================"
+          echo "Pull Request: #${{ github.event.pull_request.number }}"
+          echo "Branch: ${{ github.head_ref }}"
+          echo ""
+          echo "✓ Validation complete"

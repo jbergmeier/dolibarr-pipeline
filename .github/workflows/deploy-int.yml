@@ -1,0 +1,67 @@
+name: Deploy to INT
+
+on:
+  push:
+    branches:
+      - integration
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  deploy:
+    name: Deploy to Integration
+    runs-on: ubuntu-latest
+    environment: integration
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Trigger n8n deployment webhook
+        env:
+          N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
+          N8N_WEBHOOK_TOKEN: ${{ secrets.N8N_WEBHOOK_TOKEN }}
+        run: |
+          curl -X POST "${N8N_WEBHOOK_URL}" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${N8N_WEBHOOK_TOKEN}" \
+            -d '{
+              "environment": "int",
+              "branch": "'"${GITHUB_REF_NAME}"'",
+              "commit": "'"${GITHUB_SHA}"'",
+              "commit_message": "'"$(git log -1 --pretty=%B | head -n 1)"'",
+              "author": "'"${GITHUB_ACTOR}"'",
+              "repository": "'"${GITHUB_REPOSITORY}"'"
+            }'
+
+      - name: Wait for deployment
+        run: sleep 30
+
+      - name: Check deployment status
+        env:
+          N8N_STATUS_URL: ${{ secrets.N8N_STATUS_URL }}
+          N8N_WEBHOOK_TOKEN: ${{ secrets.N8N_WEBHOOK_TOKEN }}
+        run: |
+          STATUS=$(curl -s -H "Authorization: Bearer ${N8N_WEBHOOK_TOKEN}" \
+            "${N8N_STATUS_URL}?environment=int&commit=${GITHUB_SHA}")
+
+          echo "Deployment status: ${STATUS}"
+
+          if echo "${STATUS}" | grep -q "success"; then
+            echo "✓ Deployment successful"
+          else
+            echo "✗ Deployment failed"
+            exit 1
+          fi
+
+      - name: Notify on success
+        if: success()
+        run: |
+          echo "🚀 Successfully deployed to INT environment"
+          echo "Commit: ${GITHUB_SHA}"
+          echo "Branch: ${GITHUB_REF_NAME}"
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "❌ Deployment to INT failed"
+          echo "Check n8n logs for details"

@@ -1,0 +1,100 @@
+name: Deploy to PROD
+
+on:
+  workflow_dispatch:  # Manual trigger only
+    inputs:
+      skip_backup:
+        description: 'Skip database backup (not recommended)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+jobs:
+  deploy:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      # Requires manual approval in GitHub settings
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate production deployment
+        run: |
+          echo "🔍 Validating production deployment..."
+          echo "Branch: ${GITHUB_REF_NAME}"
+          echo "Commit: ${GITHUB_SHA}"
+          echo "Skip backup: ${{ github.event.inputs.skip_backup }}"
+
+          # Only allow deployment from main branch
+          if [ "${GITHUB_REF_NAME}" != "main" ]; then
+            echo "❌ Production can only be deployed from 'main' branch"
+            exit 1
+          fi
+
+      - name: Create deployment notice
+        run: |
+          echo "⚠️  PRODUCTION DEPLOYMENT"
+          echo "================================"
+          echo "Time: $(date)"
+          echo "Deployer: ${GITHUB_ACTOR}"
+          echo "Commit: ${GITHUB_SHA}"
+          echo "Message: $(git log -1 --pretty=%B | head -n 1)"
+          echo "================================"
+
+      - name: Trigger n8n deployment webhook
+        env:
+          N8N_WEBHOOK_URL: ${{ secrets.N8N_WEBHOOK_URL }}
+          N8N_WEBHOOK_TOKEN: ${{ secrets.N8N_WEBHOOK_TOKEN }}
+        run: |
+          curl -X POST "${N8N_WEBHOOK_URL}" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${N8N_WEBHOOK_TOKEN}" \
+            -d '{
+              "environment": "prod",
+              "branch": "'"${GITHUB_REF_NAME}"'",
+              "commit": "'"${GITHUB_SHA}"'",
+              "commit_message": "'"$(git log -1 --pretty=%B | head -n 1)"'",
+              "author": "'"${GITHUB_ACTOR}"'",
+              "repository": "'"${GITHUB_REPOSITORY}"'",
+              "skip_backup": "${{ github.event.inputs.skip_backup }}"
+            }'
+
+      - name: Wait for deployment
+        run: sleep 60
+
+      - name: Check deployment status
+        env:
+          N8N_STATUS_URL: ${{ secrets.N8N_STATUS_URL }}
+          N8N_WEBHOOK_TOKEN: ${{ secrets.N8N_WEBHOOK_TOKEN }}
+        run: |
+          STATUS=$(curl -s -H "Authorization: Bearer ${N8N_WEBHOOK_TOKEN}" \
+            "${N8N_STATUS_URL}?environment=prod&commit=${GITHUB_SHA}")
+
+          echo "Deployment status: ${STATUS}"
+
+          if echo "${STATUS}" | grep -q "success"; then
+            echo "✅ Deployment successful"
+          else
+            echo "❌ Deployment failed"
+            exit 1
+          fi
+
+      - name: Notify on success
+        if: success()
+        run: |
+          echo "🎉 Successfully deployed to PRODUCTION"
+          echo "Commit: ${GITHUB_SHA}"
+          echo "Time: $(date)"
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "💥 PRODUCTION deployment failed!"
+          echo "Check n8n logs immediately"
+          echo "Rollback may be required"

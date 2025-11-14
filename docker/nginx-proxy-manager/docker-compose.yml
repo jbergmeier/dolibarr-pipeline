@@ -1,0 +1,39 @@
+version: '3.8'
+
+# Nginx Proxy Manager
+# Manages all reverse proxy configs, SSL certificates, and domains
+# Access UI at http://your-vps-ip:81
+
+services:
+  nginx-proxy-manager:
+    image: 'jc21/nginx-proxy-manager:latest'
+    container_name: nginx-proxy-manager
+    restart: unless-stopped
+    ports:
+      - '80:80'      # Public HTTP
+      - '443:443'    # Public HTTPS
+      - '81:81'      # Admin UI
+    environment:
+      DB_SQLITE_FILE: "/data/database.sqlite"
+      DISABLE_IPV6: 'true'
+    volumes:
+      - npm_data:/data
+      - npm_letsencrypt:/etc/letsencrypt
+    networks:
+      - proxy-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:81"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  proxy-network:
+    name: proxy-network
+    driver: bridge
+
+volumes:
+  npm_data:
+    name: npm_data
+  npm_letsencrypt:
+    name: npm_letsencrypt

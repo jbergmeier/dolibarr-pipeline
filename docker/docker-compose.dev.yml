@@ -1,0 +1,46 @@
+version: '3.8'
+
+# Development Environment
+# Usage: docker-compose -f docker-compose.base.yml -f docker-compose.dev.yml up -d
+
+services:
+  mariadb:
+    container_name: dolibarr-dev-db
+    networks:
+      - dolibarr-dev-network
+    volumes:
+      - dolibarr-dev-db:/var/lib/mysql
+    ports:
+      - "3307:3306"  # Exposed for direct DB access in dev
+
+  dolibarr:
+    container_name: dolibarr-dev-app
+    networks:
+      - dolibarr-dev-network
+      - proxy-network
+    volumes:
+      - dolibarr-dev-documents:/var/www/documents
+      - dolibarr-dev-custom:/var/www/html/custom
+    environment:
+      DOLI_INSTANCE_UNIQUE_ID: ${DOLI_INSTANCE_UNIQUE_ID:-dev}
+      DOLI_NO_CSRF_CHECK: 1  # Only for dev!
+    labels:
+      - "traefik.enable=false"  # Managed by Nginx Proxy Manager
+    expose:
+      - "80"
+
+networks:
+  dolibarr-dev-network:
+    name: dolibarr-dev-network
+    driver: bridge
+  proxy-network:
+    name: proxy-network
+    external: true
+
+volumes:
+  dolibarr-dev-db:
+    name: dolibarr-dev-db
+  dolibarr-dev-documents:
+    name: dolibarr-dev-documents
+  dolibarr-dev-custom:
+    name: dolibarr-dev-custom

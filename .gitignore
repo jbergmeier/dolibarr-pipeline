@@ -1,0 +1,44 @@
+# Environment files (contain secrets!)
+.env
+*.env
+!*.env.example
+
+# Backups
+backups/
+*.sql
+*.sql.gz
+
+# Exported schemas
+migrations/schema_*.sql
+
+# Docker volumes
+docker/volumes/
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+tmp/
+temp/
+.tmp/
+
+# Node modules (if using any JS tooling)
+node_modules/
+
+# n8n local data (if testing locally)
+.n8n/
+
+# Backup metadata
+.backup_metadata

@@ -1,0 +1,43 @@
+version: '3.8'
+
+# Integration Environment
+# Usage: docker-compose -f docker-compose.base.yml -f docker-compose.int.yml up -d
+
+services:
+  mariadb:
+    container_name: dolibarr-int-db
+    networks:
+      - dolibarr-int-network
+    volumes:
+      - dolibarr-int-db:/var/lib/mysql
+
+  dolibarr:
+    container_name: dolibarr-int-app
+    networks:
+      - dolibarr-int-network
+      - proxy-network
+    volumes:
+      - dolibarr-int-documents:/var/www/documents
+      - dolibarr-int-custom:/var/www/html/custom
+    environment:
+      DOLI_INSTANCE_UNIQUE_ID: ${DOLI_INSTANCE_UNIQUE_ID:-int}
+    labels:
+      - "traefik.enable=false"  # Managed by Nginx Proxy Manager
+    expose:
+      - "80"
+
+networks:
+  dolibarr-int-network:
+    name: dolibarr-int-network
+    driver: bridge
+  proxy-network:
+    name: proxy-network
+    external: true
+
+volumes:
+  dolibarr-int-db:
+    name: dolibarr-int-db
+  dolibarr-int-documents:
+    name: dolibarr-int-documents
+  dolibarr-int-custom:
+    name: dolibarr-int-custom

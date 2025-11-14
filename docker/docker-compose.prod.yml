@@ -1,0 +1,56 @@
+version: '3.8'
+
+# Production Environment
+# Usage: docker-compose -f docker-compose.base.yml -f docker-compose.prod.yml up -d
+
+services:
+  mariadb:
+    container_name: dolibarr-prod-db
+    networks:
+      - dolibarr-prod-network
+    volumes:
+      - dolibarr-prod-db:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  dolibarr:
+    container_name: dolibarr-prod-app
+    networks:
+      - dolibarr-prod-network
+      - proxy-network
+    volumes:
+      - dolibarr-prod-documents:/var/www/documents
+      - dolibarr-prod-custom:/var/www/html/custom
+    environment:
+      DOLI_INSTANCE_UNIQUE_ID: ${DOLI_INSTANCE_UNIQUE_ID:-prod}
+      DOLI_PROD: 1
+    labels:
+      - "traefik.enable=false"  # Managed by Nginx Proxy Manager
+    expose:
+      - "80"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  dolibarr-prod-network:
+    name: dolibarr-prod-network
+    driver: bridge
+  proxy-network:
+    name: proxy-network
+    external: true
+
+volumes:
+  dolibarr-prod-db:
+    name: dolibarr-prod-db
+  dolibarr-prod-documents:
+    name: dolibarr-prod-documents
+  dolibarr-prod-custom:
+    name: dolibarr-prod-custom
